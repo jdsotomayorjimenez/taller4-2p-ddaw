@@ -1,15 +1,28 @@
 import { NestFactory } from '@nestjs/core';
+import bcrypt from 'bcryptjs';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module.js';
 import { Foto } from './fotos/entities/foto.entity.js';
 import { Album } from './albumes/entities/albumes.entity.js';
 import { Etiqueta } from './fotos/entities/etiqueta.entity.js';
+import { Rol, Usuario } from './usuarios/entities/usuario.entity.js';
 
 const app = await NestFactory.createApplicationContext(AppModule);
 
 try {
     const ds = app.get(DataSource);
+    const passwordAdmin = await bcrypt.hash('Admin12345', 10);
     await ds.transaction(async (manager) => {
+        await manager.getRepository(Usuario).upsert(
+            {
+                nombre: 'Administrador',
+                email: 'admin@album.com',
+                password: passwordAdmin,
+                rol: Rol.ADMIN,
+            },
+            ['email'],
+        );
+
         await manager.query(
             'TRUNCATE fotos_etiquetas, fotos, etiquetas, albumes RESTART IDENTITY CASCADE',
         );
@@ -34,6 +47,7 @@ try {
     });
 
     console.log('✓ 20 fotos, 3 álbumes y 6 etiquetas insertados');
+    console.log('✓ Administrador de prueba disponible: admin@album.com');
 } finally {
     await app.close();
 }
