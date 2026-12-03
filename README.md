@@ -1,13 +1,136 @@
 # Álbum de fotos con NestJS
 
-API de álbumes y fotos desarrollada con NestJS, TypeScript y PostgreSQL. El Taller 7 completa el CRUD de fotos y álbumes, valida las solicitudes con DTO y traduce los errores de PostgreSQL a respuestas HTTP.
+API de álbumes y fotos desarrollada con NestJS, TypeScript y PostgreSQL. El Taller 8 incorpora el registro de usuarios, el inicio de sesión con JWT y el control de acceso por roles.
 
 **Autor** · Juan Diego Sotomayor
 
+- [Taller 8 · Autenticación y roles](#taller-8)
 - [Taller 7 · CRUD de fotos y álbumes, validación y errores](#taller-7)
 - [Taller 6 · Álbumes, etiquetas, filtros y paginación](#taller-6)
 - [Taller 5 · Persistencia con PostgreSQL y TypeORM](#taller-5)
 - [Taller 4 · CRUD con almacenamiento en memoria](#taller-4)
+
+## Taller 8
+
+El registro guarda la contraseña con bcrypt y asigna el rol `usuario`. El inicio de sesión devuelve un JWT con el ID del usuario en `sub`, su correo y su rol. `AuthGuard` valida el token en las rutas protegidas y `RolesGuard` comprueba el rol cuando la ruta lo exige.
+
+### Ejecución del Taller 8
+
+1. Usa la base local `album` y configura la conexión en `.env` con los campos de [`.env.example`](.env.example).
+2. Genera un secreto con `openssl rand -hex 32` y guarda el resultado en `JWT_SECRET` dentro de `.env`. `JWT_EXPIRES_IN` usa `1h` por defecto.
+3. Detén la API si está corriendo y ejecuta estos comandos desde la raíz del proyecto.
+
+```bash
+npm ci
+npm run seed
+npm run start:dev
+```
+
+El seed vacía y vuelve a cargar los datos de fotos, álbumes y etiquetas. También deja disponible la cuenta de prueba `admin@album.com` con contraseña `Admin12345` y rol `admin`. Si ya ejecutaste el seed y solo necesitas reiniciar la API, usa `npm run start:dev`.
+
+### Rutas y permisos
+
+Con el puerto predeterminado, la URL base es `http://localhost:3000/api`. Todas las rutas de álbumes son públicas.
+
+| Método | Ruta | Acceso | Respuesta exitosa |
+| --- | --- | --- | --- |
+| POST | `/api/auth/registro` | Público | `201 Created` con el usuario creado |
+| POST | `/api/auth/login` | Público | `200 OK` con `access_token` |
+| GET | `/api/auth/perfil` | Token válido | `200 OK` con el perfil del usuario autenticado |
+| GET | `/api/fotos` y `/api/fotos/:id` | Público | `200 OK` con el listado o la foto |
+| POST | `/api/fotos` | Token válido | `201 Created` con la foto creada |
+| PATCH | `/api/fotos/:id` | Token válido | `200 OK` con la foto actualizada |
+| DELETE | `/api/fotos/:id` | Rol `admin` | `204 No Content` |
+
+### Pruebas en Postman y jwt.io
+
+Deja **Params** vacío en estas peticiones. En los `POST` usa **Body → raw → JSON** y en los `GET` y `DELETE` usa **Body → none**. Para las rutas públicas y la prueba sin token, selecciona **Authorization → No Auth**. En las rutas protegidas, selecciona **Authorization → Bearer Token** y pega el valor de `access_token`.
+
+#### Intentar crear una foto sin token
+
+`POST /api/fotos` devolvió `401 Unauthorized` con el mensaje «Token no proporcionado» al enviar este JSON sin autenticación.
+
+```json
+{
+  "titulo": "Foto de prueba",
+  "calificacion": 4,
+  "ruta": "https://picsum.photos/id/21/600/400"
+}
+```
+
+![POST de una foto sin token con respuesta 401](capturas/taller-8/1.png)
+
+#### Registrar a Ana
+
+`POST /api/auth/registro` devolvió `201 Created`. La respuesta mostró el usuario con ID `2` y rol `usuario`, sin incluir la contraseña.
+
+```json
+{
+  "nombre": "Ana",
+  "email": "ana@uees.edu.ec",
+  "password": "secreta123"
+}
+```
+
+![Registro de Ana con respuesta 201 y rol usuario](capturas/taller-8/2.png)
+
+#### Rechazar el registro duplicado
+
+Al repetir `POST /api/auth/registro` con el mismo correo, la API devolvió `409 Conflict` con el mensaje «El registro ya existe».
+
+![Registro del mismo correo con respuesta 409](capturas/taller-8/3.png)
+
+#### Iniciar sesión e inspeccionar el JWT
+
+`POST /api/auth/login` devolvió `200 OK` y un `access_token` para Ana.
+
+```json
+{
+  "email": "ana@uees.edu.ec",
+  "password": "secreta123"
+}
+```
+
+![Inicio de sesión de Ana con respuesta 200](capturas/taller-8/4.png)
+
+Al pegar el token en **Encoded Token**, **Decoded Payload** mostró `sub: 2`, el correo de Ana y `rol: "usuario"`. La diferencia entre `iat` y `exp` fue de 3 600 segundos. Para ver el contenido, deja vacío el campo del secreto. [JWT Decoder](https://www.jwt.io/)
+
+![Payload decodificado del JWT de Ana con su ID, rol y vigencia](capturas/taller-8/5.png)
+
+#### Crear y consultar la foto
+
+Al repetir `POST /api/fotos` con el mismo JSON y el token de Ana, la API devolvió `201 Created` y asignó el ID `21`. Si repites la prueba, usa el ID de tu respuesta en las consultas y los borrados siguientes.
+
+![Creación de la foto 21 con Bearer Token y respuesta 201](capturas/taller-8/6.png)
+
+![Cuerpo de la solicitud de creación de la foto 21](capturas/taller-8/6.1.png)
+
+`GET /api/fotos/21` devolvió `200 OK` sin autenticación y mostró la foto recién creada.
+
+![Consulta pública de la foto 21 con respuesta 200](capturas/taller-8/7.png)
+
+#### Rechazar el borrado con el token de Ana
+
+`DELETE /api/fotos/21` con el token de Ana devolvió `403 Forbidden` con el mensaje «No tienes permiso para esta acción».
+
+![Borrado de la foto 21 con el token de Ana y respuesta 403](capturas/taller-8/8.png)
+
+#### Iniciar sesión como administrador y borrar la foto
+
+`POST /api/auth/login` con la cuenta del seed devolvió `200 OK` y un `access_token` para el administrador.
+
+```json
+{
+  "email": "admin@album.com",
+  "password": "Admin12345"
+}
+```
+
+![Inicio de sesión del administrador con respuesta 200](capturas/taller-8/9.png)
+
+`DELETE /api/fotos/21` con el token del administrador devolvió `204 No Content` con el cuerpo vacío.
+
+![Borrado de la foto 21 con el token del administrador y respuesta 204](capturas/taller-8/10.png)
 
 ## Taller 7
 
