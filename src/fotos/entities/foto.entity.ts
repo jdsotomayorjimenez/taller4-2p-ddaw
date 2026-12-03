@@ -1,5 +1,6 @@
-import { Column, CreateDateColumn, Entity, JoinTable, ManyToMany, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, JoinColumn, JoinTable, ManyToMany, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { Album } from '../../albumes/entities/albumes.entity.js';
+import { Usuario } from '../../usuarios/entities/usuario.entity.js';
 import { Etiqueta } from './etiqueta.entity.js';
 
 @Entity('fotos')
@@ -33,6 +34,13 @@ export class Foto {
         nullable: true,
     })
     album: Album | null;
+
+    @Column({ type: 'integer', nullable: true })
+    autorId: number | null;
+
+    @ManyToOne(() => Usuario, { nullable: true })
+    @JoinColumn({ name: 'autorId' })
+    autor: Usuario | null;
 
     @ManyToMany(() => Etiqueta, (etiqueta) => etiqueta.fotos)
     @JoinTable({

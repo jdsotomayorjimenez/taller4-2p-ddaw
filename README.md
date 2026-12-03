@@ -1,10 +1,10 @@
 # Álbum de fotos con NestJS
 
-API de álbumes y fotos desarrollada con NestJS, TypeScript y PostgreSQL. El Taller 8 incorpora el registro de usuarios, el inicio de sesión con JWT y el control de acceso por roles.
+API de álbumes y fotos desarrollada con NestJS, TypeScript y PostgreSQL. El Taller 8 incorpora el registro de usuarios, el inicio de sesión con JWT y el control de acceso por roles y por autor de la foto.
 
 **Autor** · Juan Diego Sotomayor
 
-- [Taller 8 · Autenticación y roles](#taller-8)
+- [Taller 8 · Autenticación, roles y autoría de fotos](#taller-8)
 - [Taller 7 · CRUD de fotos y álbumes, validación y errores](#taller-7)
 - [Taller 6 · Álbumes, etiquetas, filtros y paginación](#taller-6)
 - [Taller 5 · Persistencia con PostgreSQL y TypeORM](#taller-5)
@@ -39,7 +39,7 @@ Con el puerto predeterminado, la URL base es `http://localhost:3000/api`. Todas 
 | GET | `/api/auth/perfil` | Token válido | `200 OK` con el perfil del usuario autenticado |
 | GET | `/api/fotos` y `/api/fotos/:id` | Público | `200 OK` con el listado o la foto |
 | POST | `/api/fotos` | Token válido | `201 Created` con la foto creada |
-| PATCH | `/api/fotos/:id` | Token válido | `200 OK` con la foto actualizada |
+| PATCH | `/api/fotos/:id` | Token válido del autor o de un administrador | `200 OK` con la foto actualizada |
 | DELETE | `/api/fotos/:id` | Rol `admin` | `204 No Content` |
 
 ### Pruebas en Postman y jwt.io
@@ -131,6 +131,84 @@ Al repetir `POST /api/fotos` con el mismo JSON y el token de Ana, la API devolvi
 `DELETE /api/fotos/21` con el token del administrador devolvió `204 No Content` con el cuerpo vacío.
 
 ![Borrado de la foto 21 con el token del administrador y respuesta 204](capturas/taller-8/10.png)
+
+### Reto del Taller 8
+
+La relación `@ManyToOne` de `Foto` a `Usuario` guarda el ID del autor en `autorId`. `@UsuarioActual()` recupera el usuario autenticado por `AuthGuard` en los controladores. Al crear una foto, `POST /api/fotos` usa el `sub` del JWT para asignar el autor. Las respuestas de fotos muestran su ID y nombre en `autor`.
+
+En `PATCH /api/fotos/:id`, el servicio comprueba el autor dentro de la transacción. El autor y los administradores pueden editar la foto. Para cualquier otro usuario autenticado, la API devuelve `403 Forbidden`.
+
+Si ya tienes datos en `album`, reinicia la API con `npm run start:dev` para que TypeORM sincronice la relación. Las fotos anteriores quedan con `autor: null` y solo un administrador puede editarlas. El seed asigna al administrador de prueba como autor de las fotos que genera.
+
+#### Iniciar sesión como Ana y crear la foto
+
+`POST /api/auth/login` devolvió `200 OK` y un token nuevo para Ana. Se usó ese token en **Authorization → Bearer Token** para crear la foto.
+
+![Inicio de sesión de Ana para las pruebas del reto](capturas/taller-8/11.png)
+
+`POST /api/fotos` con el siguiente JSON devolvió `201 Created`. La foto recibió el ID `22` y quedó asociada a Ana con `autorId: 2`.
+
+```json
+{
+  "titulo": "Foto del reto",
+  "calificacion": 4,
+  "ruta": "https://picsum.photos/id/21/600/400"
+}
+```
+
+![Creación de la foto 22 con Ana como autora](capturas/taller-8/12.png)
+
+#### Editar la foto con el token de la autora
+
+`PATCH /api/fotos/22` con el token de Ana y `{"calificacion": 4.5}` devolvió `200 OK`. La foto quedó con la nueva calificación y conservó a Ana como autora.
+
+![Actualización de la calificación a 4.5 con respuesta 200](capturas/taller-8/13.png)
+
+![Autorización de Ana para editar la foto 22](capturas/taller-8/13.1.png)
+
+#### Rechazar la edición de otro usuario
+
+`POST /api/auth/registro` creó a Luis con ID `4` y rol `usuario`. Después, `POST /api/auth/login` devolvió `200 OK` y su token.
+
+![Registro de Luis con respuesta 201 y rol usuario](capturas/taller-8/14.png)
+
+![Inicio de sesión de Luis con respuesta 200](capturas/taller-8/15.png)
+
+`PATCH /api/fotos/22` con el token de Luis y `{"calificacion": 1}` devolvió `403 Forbidden` con el mensaje «Solo el autor o un administrador puede editar esta foto».
+
+![Intento de Luis de actualizar la foto 22 con respuesta 403](capturas/taller-8/16.png)
+
+![Autorización de Luis y respuesta 403 al editar la foto](capturas/taller-8/16.1.png)
+
+#### Editar la foto con el token del administrador
+
+El administrador inició sesión y usó su token en `PATCH /api/fotos/22` con `{"calificacion": 5}`. La API devolvió `200 OK` y conservó a Ana como autora.
+
+![Inicio de sesión del administrador para las pruebas del reto](capturas/taller-8/17.png)
+
+![Actualización de la calificación a 5 con respuesta 200](capturas/taller-8/18.png)
+
+![Autorización del administrador al editar la foto 22](capturas/taller-8/18.1.png)
+
+#### Consultar la foto editada
+
+`GET /api/fotos/22` con **No Auth** devolvió `200 OK`, `calificacion: 5` y el objeto `autor` con el ID `2` y el nombre `Ana`.
+
+![Consulta pública de la foto 22 con calificación 5 y Ana como autora](capturas/taller-8/19.png)
+
+[Documento de evidencias del Taller 8](<docs/Taller 8 - 2P - Juan Diego Sotomayor.pdf>)
+
+#### Comparación con `@nestjs/authentication`
+
+`@nestjs/authentication` es el módulo oficial de autenticación de NestJS. La versión consultada para el reto fue `0.1.8`. [Paquete en npm](https://www.npmjs.com/package/@nestjs/authentication/v/0.1.8) · [Documentación oficial de NestJS](https://docs.nestjs.com/security/authentication)
+
+| Aspecto | Implementación del taller | `@nestjs/authentication` |
+| --- | --- | --- |
+| Contraseñas | `AuthService` usa `bcryptjs` para guardar y comprobar el hash. | Incluye un servicio de hash e integra la validación con el proveedor de usuarios de la aplicación. |
+| Sesión | `@nestjs/jwt` emite el token de acceso que verifica `AuthGuard`. | Ofrece sesiones en el servidor y puede emitir tokens de acceso y de renovación. |
+| Usuario autenticado | `@UsuarioActual()` lee el usuario que `AuthGuard` guarda en la petición. | Proporciona `@CurrentUser()` y un guard global configurable. |
+
+El permiso de edición depende de quién figura como autor en cada foto. En el taller, esa comprobación está en `FotosService`. NestJS documenta las políticas de permisos por recurso en un paquete separado, `@nestjs/authorization`. [Documentación de autorización](https://docs.nestjs.com/security/authorization)
 
 ## Taller 7
 

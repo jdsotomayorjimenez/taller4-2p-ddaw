@@ -11,17 +11,20 @@ const app = await NestFactory.createApplicationContext(AppModule);
 
 try {
     const ds = app.get(DataSource);
+    const emailAdmin = 'admin@album.com';
     const passwordAdmin = await bcrypt.hash('Admin12345', 10);
     await ds.transaction(async (manager) => {
-        await manager.getRepository(Usuario).upsert(
+        const usuariosRepo = manager.getRepository(Usuario);
+        await usuariosRepo.upsert(
             {
                 nombre: 'Administrador',
-                email: 'admin@album.com',
+                email: emailAdmin,
                 password: passwordAdmin,
                 rol: Rol.ADMIN,
             },
             ['email'],
         );
+        const { id: adminId } = await usuariosRepo.findOneByOrFail({ email: emailAdmin });
 
         await manager.query(
             'TRUNCATE fotos_etiquetas, fotos, etiquetas, albumes RESTART IDENTITY CASCADE',
@@ -41,13 +44,14 @@ try {
                 calificacion: Math.round(Math.random() * 50) / 10,
                 ruta: `https://picsum.photos/id/${i * 10}/600/400`,
                 album: azar(albumes),
+                autor: { id: adminId },
                 etiquetas: [...new Set([azar(etiquetas), azar(etiquetas)])],
             });
         }
     });
 
     console.log('✓ 20 fotos, 3 álbumes y 6 etiquetas insertados');
-    console.log('✓ Administrador de prueba disponible: admin@album.com');
+    console.log(`✓ Administrador de prueba disponible: ${emailAdmin}`);
 } finally {
     await app.close();
 }

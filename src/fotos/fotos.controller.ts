@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
-import { Public, Roles } from '../auth/decorators.js';
+import { Public, Roles, UsuarioActual, type UsuarioAutenticado } from '../auth/decorators.js';
 import { Rol } from '../usuarios/entities/usuario.entity.js';
 import { CreateFotoDto } from './dto/create-foto.dto.js';
 import { QueryFotosDto } from './dto/query-fotos.dto.js';
@@ -25,16 +25,17 @@ export class FotosController {
     }
 
     @Post()
-    create(@Body() dto: CreateFotoDto) {
-        return this.fotosService.create(dto);
+    create(@Body() dto: CreateFotoDto, @UsuarioActual() usuario: UsuarioAutenticado) {
+        return this.fotosService.create(dto, usuario.sub);
     }
 
     @Patch(':id')
     update(
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateFotoDto,
+        @UsuarioActual() usuario: UsuarioAutenticado,
     ) {
-        return this.fotosService.update(id, dto);
+        return this.fotosService.update(id, dto, usuario);
     }
 
     @Roles(Rol.ADMIN)
