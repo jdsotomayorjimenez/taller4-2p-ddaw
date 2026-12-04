@@ -4,11 +4,77 @@ API de álbumes y fotos desarrollada con NestJS, TypeScript y PostgreSQL. El Tal
 
 **Autor** · Juan Diego Sotomayor
 
+- [Taller 9 · Integración, Swagger y migraciones](#taller-9)
 - [Taller 8 · Autenticación, roles y autoría de fotos](#taller-8)
 - [Taller 7 · CRUD de fotos y álbumes, validación y errores](#taller-7)
 - [Taller 6 · Álbumes, etiquetas, filtros y paginación](#taller-6)
 - [Taller 5 · Persistencia con PostgreSQL y TypeORM](#taller-5)
 - [Taller 4 · CRUD con almacenamiento en memoria](#taller-4)
+
+## Taller 9
+
+La API documenta sus rutas, DTO y requisitos de autenticación con Swagger. El proceso de Nest y las pruebas e2e comparten el prefijo `/api`, la validación, el filtro de errores, Helmet y CORS.
+
+### Swagger y JWT
+
+Con la API iniciada, abre [Swagger UI](http://localhost:3000/docs). Usa `POST /api/auth/login` para obtener el `access_token`. Pégalo en **Authorize** y prueba `GET /api/auth/perfil` desde **Try it out**. El esquema JSON está disponible en `/docs-json`.
+
+#### Consultar las rutas y los esquemas
+
+Swagger agrupa las operaciones en `fotos`, `albumes` y `auth`. El botón **Authorize** permite configurar el esquema Bearer, y el candado identifica las operaciones protegidas.
+
+![Vista general de Swagger y operaciones de fotos](capturas/taller-9/1.png)
+
+![Operaciones de álbumes, autenticación y esquemas de los DTO](capturas/taller-9/2.png)
+
+#### Autorizar la consulta del perfil
+
+Después de iniciar sesión, se cargó el JWT en **Authorize**. Swagger confirmó la autorización y mostró el valor enmascarado.
+
+![Swagger autorizado con el valor del JWT enmascarado](capturas/taller-9/3.png)
+
+Al ejecutar `GET /api/auth/perfil`, la API devolvió `200 OK` y el perfil del administrador.
+
+![Respuesta 200 con el perfil autenticado](capturas/taller-9/4.png)
+
+La respuesta incluyó las cabeceras de Helmet, entre ellas `Content-Security-Policy`, `X-Content-Type-Options` y `X-Frame-Options`.
+
+![Cabeceras de Helmet en la respuesta del perfil](capturas/taller-9/5.png)
+
+### Pruebas de fotos
+
+Configura una base local de pruebas con los campos de `.env.example`. El seed reemplaza las fotos, álbumes y etiquetas de la base indicada.
+
+```bash
+npm run seed
+npm run test:e2e
+```
+
+Las cinco pruebas cubren la paginación, una foto inexistente, una solicitud sin token, datos inválidos y el flujo de crear y eliminar con el administrador.
+
+![Ghostty con las cinco pruebas e2e aprobadas](capturas/taller-9/6.png)
+
+### Migración inicial
+
+TypeORM comparte la configuración entre Nest y la CLI. En local puedes usar `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`. En producción, configura `DATABASE_URL` con TLS y `NODE_ENV=production` para aplicar las migraciones al arrancar con la sincronización desactivada.
+
+Para aplicar la migración inicial, se creó la base vacía `album_migracion` en PostgreSQL. El comando seleccionó esa base durante la ejecución y conservó la conexión habitual a `album` en `.env`.
+
+```bash
+env DB_NAME=album_migracion DATABASE_URL= NODE_ENV=production npm run migration:run
+```
+
+![Ghostty con el comando de migración y el inicio de la creación del esquema](capturas/taller-9/7.png)
+
+TypeORM creó el esquema, registró `Inicial1796395838119` en la tabla `migrations` y confirmó la transacción con `COMMIT`.
+
+![Ghostty con la migración inicial aplicada correctamente y el COMMIT](capturas/taller-9/7.1.png)
+
+Para generar una migración futura desde los cambios de las entidades, usa `npm run migration:generate -- src/migrations/NombreDelCambio` con una base de desarrollo que ya tenga aplicadas las migraciones anteriores.
+
+### Configuración de despliegue
+
+El servicio de Render usa `npm install && npm run build` para compilar y `npm run start:prod` para arrancar. Configura `NODE_ENV=production`, `DATABASE_URL` de Neon, `JWT_SECRET` y `CORS_ORIGIN` con el dominio del frontend. Una vez desplegada la API, verifica `/docs` en su URL pública.
 
 ## Taller 8
 
